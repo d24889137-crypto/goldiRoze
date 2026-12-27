@@ -87,12 +87,7 @@ function resize(){
 addEventListener("resize",resize);
 resize();
 
-/*
- Роза строится из отдельных лепестков.
- Частицы располагаются внутри их контуров,
- а не случайным облаком.
-*/
-
+/* Создание лепестков */
 function createPetal(cx,cy,angle,base,length,width,layer){
  const count=Math.round(length*width/8);
 
@@ -100,21 +95,18 @@ function createPetal(cx,cy,angle,base,length,width,layer){
   const t=Math.sqrt(Math.random());
   const side=random(-1,1);
 
-  // Сужение у основания и округлая вершина.
   const shape=Math.pow(Math.sin(Math.PI*t),.72);
   const localWidth=width*shape;
 
   const radial=base+length*t;
   const lateral=side*localWidth;
 
-  // Положение относительно центра цветка.
   const ca=Math.cos(angle);
   const sa=Math.sin(angle);
 
   const x=cx+ca*radial-sa*lateral;
   const y=cy+sa*radial+ca*lateral;
 
-  // Цвет меняется от основания к краю.
   const edge=Math.abs(side);
   const variation=random(-15,15);
 
@@ -134,14 +126,12 @@ function createPetal(cx,cy,angle,base,length,width,layer){
    b=40+45*t;
   }
 
-  // Края лепестков темнее, середина светлее.
   const shade=1-edge*.28+random(-.08,.08);
 
   r=clamp(r*shade+variation,0,255);
   g=clamp(g*shade+variation*.3,0,255);
   b=clamp(b*shade+variation*.5,0,255);
 
-  // Размеры частиц неодинаковые.
   let size;
   const chance=Math.random();
 
@@ -149,7 +139,6 @@ function createPetal(cx,cy,angle,base,length,width,layer){
   else if(chance<.42) size=random(1.5,2.3);
   else size=random(.75,1.6);
 
-  // Светлые точки вдоль прожилок.
   const vein=Math.abs(side-Math.sin(t*18)*.12)<.035;
   if(vein && Math.random()<.42){
    r=255;
@@ -169,7 +158,7 @@ function createPetal(cx,cy,angle,base,length,width,layer){
  }
 }
 
-// Закрученная сердцевина.
+/* Сердцевина розы */
 function createCenter(cx,cy,s){
  for(let i=0;i<600;i++){
   const t=Math.random();
@@ -180,7 +169,6 @@ function createCenter(cx,cy,s){
   const y=cy+Math.sin(a)*r*.82;
 
   const size=random(.8,2.4);
-
   const light=Math.random();
 
   particles.push({
@@ -194,6 +182,7 @@ function createCenter(cx,cy,s){
  }
 }
 
+/* Формирование розы */
 function createRose(){
  particles=[];
 
@@ -201,57 +190,32 @@ function createRose(){
  const cx=W*.5;
  const cy=H*.43;
 
- // Наружные широкие лепестки.
+ // Наружные лепестки.
  for(let i=0;i<12;i++){
   const a=i*Math.PI*2/12;
-  createPetal(
-   cx,cy,a,
-   12*s,
-   105*s,
-   39*s,
-   0
-  );
+  createPetal(cx,cy,a,12*s,105*s,39*s,0);
  }
 
- // Второй слой — перекрывает первый.
+ // Второй слой.
  for(let i=0;i<10;i++){
   const a=i*Math.PI*2/10+.28;
-  createPetal(
-   cx,cy,a,
-   8*s,
-   84*s,
-   34*s,
-   1
-  );
+  createPetal(cx,cy,a,8*s,84*s,34*s,1);
  }
 
  // Средние лепестки.
  for(let i=0;i<9;i++){
   const a=i*Math.PI*2/9+.12;
-  createPetal(
-   cx,cy,a,
-   5*s,
-   64*s,
-   27*s,
-   2
-  );
+  createPetal(cx,cy,a,5*s,64*s,27*s,2);
  }
 
  // Внутренние лепестки.
  for(let i=0;i<7;i++){
-  const a=i*Math.PI*2/7+.4;
-  createPetal(
-   cx,cy,a,
-   2*s,
-   43*s,
-   20*s,
-   2
-  );
+  const a=i*Math.PI*2/7+.4;createPetal(cx,cy,a,2*s,43*s,20*s,2);
  }
 
  createCenter(cx,cy,s);
 
- // Несколько отдельных ярких частиц по краям.
+ // Отдельные яркие частицы.
  for(let i=0;i<450;i++){
   const a=random(0,Math.PI*2);
   const r=random(100,145)*s;
@@ -266,9 +230,15 @@ function createRose(){
    drift:random(-1,1)
   });
  }
+
+ // Начальные позиции справа.
+ for(const p of particles){
+  p.startX=W+random(30,W*.7);
+  p.startY=random(-H*.15,H*1.15);
+ }
 }
 
-// Начальная анимация.
+/* Запуск */
 function start(){
  if(active)return;
 
@@ -282,7 +252,7 @@ function start(){
 }
 document.getElementById("open").onclick=start;
 
-// Рисование одной частицы.
+/* Рисование частиц */
 function drawParticle(p,x,y,alpha){
  if(alpha<=0)return;
 
@@ -301,7 +271,7 @@ function drawParticle(p,x,y,alpha){
  ctx.fill();
 }
 
-// Появление и рассеивание.
+/* Главная анимация */
 function animate(now){
  if(now-lastFrame<30){
   requestAnimationFrame(animate);
@@ -315,31 +285,65 @@ function animate(now){
  if(active){
   const elapsed=(now-startTime)/1000;
 
-  // Формирование цветка.
-  const appearance=smooth(clamp(elapsed/4,0,1));
+  // ЭТАП 1: частицы прилетают справа.
+  if(elapsed<4.5){
 
-  // 30 секунд показа, затем 8 секунд рассеивания.
-  if(elapsed<30){
    for(const p of particles){
-    const delay=(p.seed%1.5);
-    const alpha=clamp((elapsed-delay)/3,0,1)*appearance;
+    const delay=(p.seed%1)*.8;
 
-    const x=p.x;
-    const y=p.y;
+    const progress=clamp(
+     (elapsed-delay)/3.7,
+     0,1
+    );
 
-    drawParticle(p,x,y,alpha);
+    const movement=smooth(progress);
+
+    const x=p.startX+(p.x-p.startX)*movement;
+    const y=p.startY+(p.y-p.startY)*movement;
+
+    drawParticle(p,x,y,1);
    }
-  }else{
-   const progress=clamp((elapsed-30)/8,0,1);
+
+  }
+
+  // ЭТАП 2: медленное вращение.
+  // ЭТАП 3: неподвижная роза.
+  else if(elapsed<24.5){
+
+   // Один оборот за 15 секунд.
+   const rotationProgress=clamp(
+    (elapsed-4.5)/15,
+    0,1
+   );
+
+   // Равномерная скорость в обратную сторону.
+   const angle=-Math.PI*2*rotationProgress;
+
+   ctx.save();
+
+   ctx.translate(W*.5,H*.43);
+   ctx.rotate(angle);
+   ctx.translate(-W*.5,-H*.43);
+
+   for(const p of particles){
+    drawParticle(p,p.x,p.y,1);
+   }
+
+   ctx.restore();
+
+  }
+
+  // ЭТАП 4: разлёт частиц влево.
+  else if(elapsed<32.5){
+
+   const progress=clamp(
+    (elapsed-24.5)/8,
+    0,1
+   );
+
    const movement=smooth(progress);
 
    for(const p of particles){
-    /*
-     Каждая частица получает конечную точку
-     далеко за левой границей экрана.
-     Поэтому ни одна не останется посередине.
-    */
-
     const distance=p.x+W+100;
     const x=p.x-distance*movement;
 
@@ -350,7 +354,6 @@ function animate(now){
 
     const y=p.y+spread;
 
-    // Исчезновение только после выхода из кадра.
     const fade=clamp(
      (x+W*.15)/(W*.15),
      0,1
@@ -360,7 +363,8 @@ function animate(now){
    }
   }
 
-  if(elapsed>=38){
+  // Конец анимации.
+  else{
    active=false;
    particles=[];
   }
