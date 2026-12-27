@@ -1,0 +1,376 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Для тебя</title>
+<style>
+*{box-sizing:border-box}
+html,body{
+ margin:0;
+ width:100%;
+ height:100%;
+ overflow:hidden;
+ background:#080307;
+}
+canvas{
+ position:fixed;
+ inset:0;
+ width:100%;
+ height:100%;
+}
+#start{
+ position:fixed;
+ inset:0;
+ z-index:5;
+ display:flex;
+ flex-direction:column;
+ align-items:center;
+ justify-content:center;
+ gap:30px;
+ background:#080307;
+ transition:opacity 1.2s;
+}
+h1{
+ color:#f2d4dc;
+ font:normal 32px Georgia;
+ letter-spacing:5px;
+}
+button{
+ padding:16px 48px;
+ border-radius:40px;
+ color:white;
+ font-size:19px;
+ background:linear-gradient(135deg,#790020,#d71948);
+ border:1px solid #ff789b;
+ box-shadow:0 0 25px #d0005040;
+}
+</style>
+</head>
+<body>
+
+<canvas id="rose"></canvas>
+
+<div id="start">
+ <h1>Для тебя!</h1>
+ <button id="open">Открыть</button>
+</div>
+
+<script>
+const canvas=document.getElementById("rose");
+const ctx=canvas.getContext("2d");
+
+let W,H,DPR;
+let particles=[];
+let active=false;
+let startTime=0;
+let lastFrame=0;
+
+const random=(a,b)=>a+Math.random()*(b-a);
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const smooth=t=>t*t*(3-2*t);
+
+function resize(){
+ DPR=Math.min(devicePixelRatio||1,1.5);
+ W=innerWidth;
+ H=innerHeight;
+
+ canvas.width=Math.round(W*DPR);
+ canvas.height=Math.round(H*DPR);
+ canvas.style.width=W+"px";
+ canvas.style.height=H+"px";
+
+ ctx.setTransform(DPR,0,0,DPR,0,0);
+
+ if(active) createRose();
+}
+addEventListener("resize",resize);
+resize();
+
+/*
+ Роза строится из отдельных лепестков.
+ Частицы располагаются внутри их контуров,
+ а не случайным облаком.
+*/
+
+function createPetal(cx,cy,angle,base,length,width,layer){
+ const count=Math.round(length*width/8);
+
+ for(let i=0;i<count;i++){
+  const t=Math.sqrt(Math.random());
+  const side=random(-1,1);
+
+  // Сужение у основания и округлая вершина.
+  const shape=Math.pow(Math.sin(Math.PI*t),.72);
+  const localWidth=width*shape;
+
+  const radial=base+length*t;
+  const lateral=side*localWidth;
+
+  // Положение относительно центра цветка.
+  const ca=Math.cos(angle);
+  const sa=Math.sin(angle);
+
+  const x=cx+ca*radial-sa*lateral;
+  const y=cy+sa*radial+ca*lateral;
+
+  // Цвет меняется от основания к краю.
+  const edge=Math.abs(side);
+  const variation=random(-15,15);
+
+  let r,g,b;
+
+  if(layer===0){
+   r=105+105*t;
+   g=2+25*t;
+   b=22+38*t;
+  }else if(layer===1){
+   r=135+100*t;
+   g=3+30*t;
+   b=30+40*t;
+  }else{
+   r=165+80*t;
+   g=5+35*t;
+   b=40+45*t;
+  }
+
+  // Края лепестков темнее, середина светлее.
+  const shade=1-edge*.28+random(-.08,.08);
+
+  r=clamp(r*shade+variation,0,255);
+  g=clamp(g*shade+variation*.3,0,255);
+  b=clamp(b*shade+variation*.5,0,255);
+
+  // Размеры частиц неодинаковые.
+  let size;
+  const chance=Math.random();
+
+  if(chance<.12) size=random(2.3,3.5);
+  else if(chance<.42) size=random(1.5,2.3);
+  else size=random(.75,1.6);
+
+  // Светлые точки вдоль прожилок.
+  const vein=Math.abs(side-Math.sin(t*18)*.12)<.035;
+  if(vein && Math.random()<.42){
+   r=255;
+   g=100+Math.random()*65;
+   b=135+Math.random()*65;
+   size*=.8;
+  }
+
+  particles.push({
+   x,y,
+   size,
+   color:`rgb(${Math.round(r)},${Math.round(g)},${Math.round(b)})`,
+   glow:Math.random()<.12,
+   seed:random(0,Math.PI*2),
+   drift:random(-1,1)
+  });
+ }
+}
+
+// Закрученная сердцевина.
+function createCenter(cx,cy,s){
+ for(let i=0;i<600;i++){
+  const t=Math.random();
+  const a=t*Math.PI*7+random(-.25,.25);
+  const r=3+t*32*s;
+
+  const x=cx+Math.cos(a)*r;
+  const y=cy+Math.sin(a)*r*.82;
+
+  const size=random(.8,2.4);
+
+  const light=Math.random();
+
+  particles.push({
+   x,y,size,
+   color:light>.65?"#ff7890":
+         light>.3?"#e72b51":"#a80029",
+   glow:light>.8,
+   seed:random(0,6.28),
+   drift:random(-1,1)
+  });
+ }
+}
+
+function createRose(){
+ particles=[];
+
+ const s=Math.min(W,H)/390;
+ const cx=W*.5;
+ const cy=H*.43;
+
+ // Наружные широкие лепестки.
+ for(let i=0;i<12;i++){
+  const a=i*Math.PI*2/12;
+  createPetal(
+   cx,cy,a,
+   12*s,
+   105*s,
+   39*s,
+   0
+  );
+ }
+
+ // Второй слой — перекрывает первый.
+ for(let i=0;i<10;i++){
+  const a=i*Math.PI*2/10+.28;
+  createPetal(
+   cx,cy,a,
+   8*s,
+   84*s,
+   34*s,
+   1
+  );
+ }
+
+ // Средние лепестки.
+ for(let i=0;i<9;i++){
+  const a=i*Math.PI*2/9+.12;
+  createPetal(
+   cx,cy,a,
+   5*s,
+   64*s,
+   27*s,
+   2
+  );
+ }
+
+ // Внутренние лепестки.
+ for(let i=0;i<7;i++){
+  const a=i*Math.PI*2/7+.4;
+  createPetal(
+   cx,cy,a,
+   2*s,
+   43*s,
+   20*s,
+   2
+  );
+ }
+
+ createCenter(cx,cy,s);
+
+ // Несколько отдельных ярких частиц по краям.
+ for(let i=0;i<450;i++){
+  const a=random(0,Math.PI*2);
+  const r=random(100,145)*s;
+
+  particles.push({
+   x:cx+Math.cos(a)*r,
+   y:cy+Math.sin(a)*r*.82,
+   size:random(.6,1.7),
+   color:Math.random()>.5?"#ff496d":"#a9002c",
+   glow:Math.random()<.2,
+   seed:random(0,6.28),
+   drift:random(-1,1)
+  });
+ }
+}
+
+// Начальная анимация.
+function start(){
+ if(active)return;
+
+ createRose();
+ active=true;
+ startTime=performance.now();
+
+ const startScreen=document.getElementById("start");
+ startScreen.style.opacity="0";
+ setTimeout(()=>startScreen.remove(),1200);
+}
+document.getElementById("open").onclick=start;
+
+// Рисование одной частицы.
+function drawParticle(p,x,y,alpha){
+ if(alpha<=0)return;
+
+ ctx.globalAlpha=alpha;
+
+ if(p.glow){
+  ctx.beginPath();
+  ctx.arc(x,y,p.size*2.8,0,Math.PI*2);
+  ctx.fillStyle="rgba(255,60,100,.12)";
+  ctx.fill();
+ }
+
+ ctx.beginPath();
+ ctx.arc(x,y,p.size,0,Math.PI*2);
+ ctx.fillStyle=p.color;
+ ctx.fill();
+}
+
+// Появление и рассеивание.
+function animate(now){
+ if(now-lastFrame<30){
+  requestAnimationFrame(animate);
+  return;
+ }
+ lastFrame=now;
+
+ ctx.fillStyle="#080307";
+ ctx.fillRect(0,0,W,H);
+
+ if(active){
+  const elapsed=(now-startTime)/1000;
+
+  // Формирование цветка.
+  const appearance=smooth(clamp(elapsed/4,0,1));
+
+  // 30 секунд показа, затем 8 секунд рассеивания.
+  if(elapsed<30){
+   for(const p of particles){
+    const delay=(p.seed%1.5);
+    const alpha=clamp((elapsed-delay)/3,0,1)*appearance;
+
+    const x=p.x;
+    const y=p.y;
+
+    drawParticle(p,x,y,alpha);
+   }
+  }else{
+   const progress=clamp((elapsed-30)/8,0,1);
+   const movement=smooth(progress);
+
+   for(const p of particles){
+    /*
+     Каждая частица получает конечную точку
+     далеко за левой границей экрана.
+     Поэтому ни одна не останется посередине.
+    */
+
+    const distance=p.x+W+100;
+    const x=p.x-distance*movement;
+
+    const spread=movement*(
+     p.drift*H*.24+
+     Math.sin(p.seed+progress*8)*H*.035
+    );
+
+    const y=p.y+spread;
+
+    // Исчезновение только после выхода из кадра.
+    const fade=clamp(
+     (x+W*.15)/(W*.15),
+     0,1
+    );
+
+    drawParticle(p,x,y,fade);
+   }
+  }
+
+  if(elapsed>=38){
+   active=false;
+   particles=[];
+  }
+ }
+
+ ctx.globalAlpha=1;
+ requestAnimationFrame(animate);
+}
+
+requestAnimationFrame(animate);
+</script>
+</body>
+</html>
